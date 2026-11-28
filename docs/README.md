@@ -15,6 +15,10 @@ Run `just kb` to check that links and ADRs are consistent.
 - [Semantics](domain/semantics.md): `EF`, `next_state` and `safe` in the reduced scope, as the net defines them
 - [Glossary](domain/glossary.md)
 
+## Learning
+
+- [Lessons](learning/README.md): short lessons with exercises, starting from Petri net basics
+
 ## Requirements
 
 - [Properties](requirements/properties.md): safety, recoverability and efficiency criteria, with IDs
