@@ -1,6 +1,7 @@
 import sys
 
-from PySide6.QtWidgets import QPushButton, QVBoxLayout, QLabel, QWidget, QApplication
+from PySide6.QtWidgets import QPushButton, QVBoxLayout, QHBoxLayout, QLabel, QWidget, QApplication
+from PySide6.QtWidgets import QListWidget
 from PySide6.QtCore import QObject, Signal
 
 from espresso import FixedOrderPolicy, Simulator
@@ -18,6 +19,7 @@ ACTIONS = [
     ("Place cup", Event.CUP_PLACED),
     ("Remove cup", Event.CUP_REMOVED),
 ]
+
 
 class ActionPanel(QWidget):
     def __init__(self, session):
@@ -45,14 +47,36 @@ class ActionPanel(QWidget):
         for buttonUser, event in self.buttons:
             buttonUser.setEnabled(True)
 
+class EventLogPanel(QWidget):
+    def __init__(self, session):
+        super().__init__()
+        self.entries = QListWidget() #puts each h QListWidgetItem in the list
+        layout = QVBoxLayout(self)
+        self.label = QLabel("Event Log", self)
+        layout.addWidget(self.label)
+        layout.addWidget(self.entries)
+
+        session.event_fired.connect(self.add_event)
+    def add_event(self, entry):
+        text = f"{entry.event}"
+        self.entries.addItem(text)
+        self.entries.scrollToBottom()
+
+
+
 
 class Session(QObject): #Here we start talking to espresso simualtor
     state_changed = Signal(object)
+    event_fired = Signal(object) 
 
     def __init__(self):
         super().__init__()
         self.sim = Simulator(FixedOrderPolicy())    #SIMULATOR INSTANCE 
         self.sim.subscribe(self.on_event)
+
+    def on_event(self, entry, state):
+            self.event_fired.emit(entry) #which event was triggered
+            self.state_changed.emit(state) #what is a resulting state
 
     @property
     def state(self) -> State:       #class State: mode, resources, consumables, faults, orders...
@@ -80,14 +104,22 @@ class Session(QObject): #Here we start talking to espresso simualtor
     def step(self) -> bool:
         return self.sim.step()
 
-    def on_event(self, entry, state: State) -> None:
-        self.state_changed.emit(state)
+
+
+
+class MainWindow(QWidget):
+    def __init__(self, session):
+        super().__init__()
+        layout = QHBoxLayout(self)
+        layout.addWidget(ActionPanel(session))
+        layout.addWidget(EventLogPanel(session))
+
 
     
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     my_session = Session()
-    window = ActionPanel(my_session)
+    window = MainWindow(my_session)
     window.resize(300, 500)
     window.show()
     app.exec()
