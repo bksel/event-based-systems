@@ -30,7 +30,7 @@ class MainWindow(QWidget):
         self._label.setText(f"Clicked {self._count} times")
 
 
-def main() -> int:
+def main() -> int: 
     app = QApplication(sys.argv)
     window = MainWindow()
     window.resize(300, 120)
