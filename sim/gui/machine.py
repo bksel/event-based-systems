@@ -2,14 +2,21 @@ import sys
 
 from PySide6.QtWidgets import QPushButton, QVBoxLayout, QLabel, QWidget, QApplication
 from PySide6.QtCore import QObject, Signal
-from espresso.events import Event      
-from espresso.state import Mode 
+
+from espresso import FixedOrderPolicy, Simulator
+                                        #imports methods inject, step ...
+from espresso.events import Event, COMPLETION, E_OBS      
+from espresso.state import State 
+from espresso.model import feasible
+
 #TERMINAL: uv run python -m sim.gui.machine
 
 ACTIONS = [
     ("Power on", Event.POWER_ON),
     ("Order espresso", Event.ORDER_ESPRESSO),
     ("Refill water", Event.REFILL_WATER),
+    ("Place cup", Event.CUP_PLACED),
+    ("Remove cup", Event.CUP_REMOVED),
 ]
 
 class ActionPanel(QWidget):
@@ -17,50 +24,69 @@ class ActionPanel(QWidget):
         super().__init__()
         self.session = session
         self.buttons = []
+        self.last_event = None
 
         layout = QVBoxLayout(self)
         for label, event in ACTIONS:   #buttons for user actions
             buttonUser = QPushButton(label)
             buttonUser.clicked.connect(
-                lambda checked=False, e=event: self.session.inject(e)
+                lambda checked=False, b= buttonUser, e=event: self.on_click(b, e)
             )
             layout.addWidget(buttonUser)
             self.buttons.append((buttonUser, event))
-
-            self.mode_label = QLabel() #machine mode -> 
-            layout.addWidget(self.mode_label)
-            self.session.state_changed.connect(self.refresh)
-            self.refresh()
-
+            
         self.session.state_changed.connect(self.refresh)
+    def on_click(self, button, event):
+        self.last_event = event
+        print("clicked:", button.text())    #user friendly name of the event
+        self.session.inject(event)
 
     def refresh(self):
         for buttonUser, event in self.buttons:
             buttonUser.setEnabled(True)
 
 
-class FakeSession(QObject):
-    state_changed = Signal()
+class Session(QObject): #Here we start talking to espresso simualtor
+    state_changed = Signal(object)
 
     def __init__(self):
         super().__init__()
-        self.mode = Mode.OFF 
+        self.sim = Simulator(FixedOrderPolicy())    #SIMULATOR INSTANCE 
+        self.sim.subscribe(self.on_event)
 
-    def inject(self, event):
-        print("inject:", event)
-        if event == Event.POWER_ON:
-            self.mode = True  ##Power off button in simulator?
-        #self.state_changed.emit() 
+    @property
+    def state(self) -> State:       #class State: mode, resources, consumables, faults, orders...
+        return self.sim.state
+    
+    def can_inject(self, event: Event)-> bool:  #asks simulator whether event is currently enabled
+        return (
+            event in E_OBS
+            and event not in COMPLETION
+            and feasible(self.state, event)
+        )
 
-    def can_inject(self, event):
-        if event == Event.POWER_ON:
-            return not self.mode
-        return self.mode
+    def inject(self, event: Event) -> None:  #passes event to a simulator => returns STATE of the machine
+        if not self.can_inject(event):
+            raise ValueError(f"{event} is currently unavailable")
+        else:
+            self.sim.inject(event)  #puts into queue
+            #self.sim.step()  #advances simulated time
+            self.sim.run()
+            print(f" event={event.value}; mode={self.sim.state.mode}")
+    """We have to differ between Simulator methods - already implemented in espresso files
+    and Session method which need def inject(self, event). A session method then calls simulator; e.g. 
+    self.sim.inject """
+
+    def step(self) -> bool:
+        return self.sim.step()
+
+    def on_event(self, entry, state: State) -> None:
+        self.state_changed.emit(state)
 
     
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    my_session = FakeSession()
+    my_session = Session()
     window = ActionPanel(my_session)
     window.resize(300, 500)
     window.show()
