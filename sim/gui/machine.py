@@ -21,6 +21,8 @@ ACTIONS = [
 ]
 
 
+
+
 class ActionPanel(QWidget):
     def __init__(self, session):
         super().__init__()
@@ -47,6 +49,8 @@ class ActionPanel(QWidget):
         for buttonUser, event in self.buttons:
             buttonUser.setEnabled(True)
 
+
+
 class EventLogPanel(QWidget):
     def __init__(self, session):
         super().__init__()
@@ -58,9 +62,30 @@ class EventLogPanel(QWidget):
 
         session.event_fired.connect(self.add_event)
     def add_event(self, entry):
-        text = f"{entry.event}"
-        self.entries.addItem(text)
+        log_text = f"{entry.event.value}    {entry.time:.1f}s"
+        self.entries.addItem(log_text)
         self.entries.scrollToBottom()
+
+
+
+class StatusPanel(QWidget): #state -> mode, order
+    def __init__(self, session):
+        super().__init__()
+        layout = QVBoxLayout(self)
+        self.label = QLabel()
+        layout.addWidget(self.label) 
+
+        session.state_changed.connect(self.refresh)
+
+    def refresh(self, state: State) -> None:
+        mode = state.mode.name
+        if state.order is None:
+            order_text = f"No order    mode: {mode}"
+        else:
+            drink = state.order.drink.value
+            order_text = f"drink: {mode}   mode: {mode}"
+
+        self.label.setText(order_text)
 
 
 
@@ -110,9 +135,12 @@ class Session(QObject): #Here we start talking to espresso simualtor
 class MainWindow(QWidget):
     def __init__(self, session):
         super().__init__()
-        layout = QHBoxLayout(self)
-        layout.addWidget(ActionPanel(session))
-        layout.addWidget(EventLogPanel(session))
+        
+
+        layout2 = QHBoxLayout(self)
+        layout2.addWidget(StatusPanel(session))
+        layout2.addWidget(ActionPanel(session))
+        layout2.addWidget(EventLogPanel(session))
 
 
     
