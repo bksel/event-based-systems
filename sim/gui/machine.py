@@ -1,7 +1,7 @@
 import sys
 
 from PySide6.QtWidgets import QPushButton, QVBoxLayout, QHBoxLayout, QLabel, QWidget, QApplication
-from PySide6.QtWidgets import QListWidget
+from PySide6.QtWidgets import QListWidget, QGroupBox
 from PySide6.QtCore import QObject, Signal, Qt
 
 from espresso import FixedOrderPolicy, Simulator
@@ -12,15 +12,28 @@ from espresso.model import feasible
 
 #TERMINAL: uv run python -m sim.gui.machine
 
-ACTIONS = [
+
+ORDERS = [
     ("Power on", Event.POWER_ON),
-    ("Order espresso", Event.ORDER_ESPRESSO),
-    ("Refill water", Event.REFILL_WATER),
-    ("Place cup", Event.CUP_PLACED),
-    ("Remove cup", Event.CUP_REMOVED),
+    ("Espresso", Event.ORDER_ESPRESSO),
+    ("Americano", Event.ORDER_AMERICANO),
+    ("Cappuccino", Event.ORDER_CAPPUCCINO),
+    ("Place cup", Event.CUP_PLACED)   #TODO: delete when simulator starts with a placed cup
 ]
 
+SERVICES = [
+    ("Refill water", Event.REFILL_WATER),
+    ("Refill beans", Event.REFILL_BEANS),
+    ("Refill milk", Event.REFILL_MILK),
+    ("Empty bin", Event.EMPTY_BIN),
+]
 
+FAULTS = [
+    ("Water empty", Event.WATER_EMPTY),
+    ("Beans empty", Event.BEANS_EMPTY),
+    ("Milk empty", Event.MILK_EMPTY),
+    ("Bin full", Event.BIN_FULL),
+]
 
 
 class ActionPanel(QWidget):
@@ -31,26 +44,36 @@ class ActionPanel(QWidget):
         self.last_event = None
 
         layout = QVBoxLayout(self)
-        for label, event in ACTIONS:   #buttons for user actions
-            buttonUser = QPushButton(label)
-            buttonUser.clicked.connect(
-                lambda checked=False, b= buttonUser, e=event: self.on_click(b, e)
-            )
-            layout.addWidget(buttonUser)
-            self.buttons.append((buttonUser, event))  
-        self.session.state_changed.connect(self.refresh)
+
+        for title, event_group in (
+            ("Orders", ORDERS),
+            ("Services", SERVICES),
+            ("Faults", FAULTS),
+        ):
+            group = QGroupBox(title)
+            group_layout = QHBoxLayout(group)
+            for label, event in event_group:  
+                buttonUser = QPushButton(label) #buttons for user actions
+                buttonUser.clicked.connect(
+                    lambda checked=False, e = event: self.session.inject(e)
+                )
+                group_layout.addWidget(buttonUser)
+                self.buttons.append((buttonUser, event))  
+            layout.addWidget(group) #box - event group
+
 
         next_step = QPushButton("→")
         next_step.setFixedSize(32, 32)
         next_step.clicked.connect(lambda checked=False: self.session.step())
         layout.addWidget(next_step, alignment = Qt.AlignmentFlag.AlignHCenter)
-    
+        self.session.state_changed.connect(self.refresh)
+        self.refresh()
         
 
-    def on_click(self, button, event):
+    """def on_click(self, button, event):
         self.last_event = event
         print("clicked:", button.text())    #user friendly name of the event
-        self.session.inject(event)
+        self.session.inject(event)"""
 
     def refresh(self):
         for buttonUser, event in self.buttons:
@@ -134,7 +157,6 @@ class Session(QObject): #Here we start talking to espresso simualtor
             self.sim.step()  #advances simulated time
             #self.sim.run()  #runs all fireable events
 
-            print(f" event={event.value}; mode={self.sim.state.mode}")
     """We have to differ between Simulator methods - already implemented in espresso files
     and Session method which need def inject(self, event). A session method then calls simulator; e.g. 
     self.sim.inject """
