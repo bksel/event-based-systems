@@ -2,7 +2,7 @@ import sys
 
 from PySide6.QtWidgets import QPushButton, QVBoxLayout, QHBoxLayout, QLabel, QWidget, QApplication
 from PySide6.QtWidgets import QListWidget
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, Signal, Qt
 
 from espresso import FixedOrderPolicy, Simulator
                                         #imports methods inject, step ...
@@ -37,9 +37,16 @@ class ActionPanel(QWidget):
                 lambda checked=False, b= buttonUser, e=event: self.on_click(b, e)
             )
             layout.addWidget(buttonUser)
-            self.buttons.append((buttonUser, event))
-            
+            self.buttons.append((buttonUser, event))  
         self.session.state_changed.connect(self.refresh)
+
+        next_step = QPushButton("→")
+        next_step.setFixedSize(32, 32)
+        next_step.clicked.connect(lambda checked=False: self.session.step())
+        layout.addWidget(next_step, alignment = Qt.AlignmentFlag.AlignHCenter)
+    
+        
+
     def on_click(self, button, event):
         self.last_event = event
         print("clicked:", button.text())    #user friendly name of the event
@@ -71,19 +78,23 @@ class EventLogPanel(QWidget):
 class StatusPanel(QWidget): #state -> mode, order
     def __init__(self, session):
         super().__init__()
-        layout = QVBoxLayout(self)
+        layout = QHBoxLayout(self)
         self.label = QLabel()
         layout.addWidget(self.label) 
 
-        session.state_changed.connect(self.refresh)
+        session.state_changed.connect(self.refresh) #when the session sends a new state, 
+                                                    # call refresh(state)
+        self.refresh(session.state) #displays state before the first user click
 
     def refresh(self, state: State) -> None:
-        mode = state.mode.name
         if state.order is None:
-            order_text = f"No order    mode: {mode}"
+            mode = state.mode.name
+            order_text = f"No order     mode: {mode}"
         else:
             drink = state.order.drink.value
-            order_text = f"drink: {mode}   mode: {mode}"
+            mode = state.mode.name
+            stage = state.order.stage.value.replace("_", " ")
+            order_text = f"Drink: {drink} - {stage}   Mode: {mode}"
 
         self.label.setText(order_text)
 
@@ -119,14 +130,17 @@ class Session(QObject): #Here we start talking to espresso simualtor
             raise ValueError(f"{event} is currently unavailable")
         else:
             self.sim.inject(event)  #puts into queue
-            #self.sim.step()  #advances simulated time
-            self.sim.run()
+
+            self.sim.step()  #advances simulated time
+            #self.sim.run()  #runs all fireable events
+
             print(f" event={event.value}; mode={self.sim.state.mode}")
     """We have to differ between Simulator methods - already implemented in espresso files
     and Session method which need def inject(self, event). A session method then calls simulator; e.g. 
     self.sim.inject """
 
     def step(self) -> bool:
+
         return self.sim.step()
 
 
@@ -135,12 +149,17 @@ class Session(QObject): #Here we start talking to espresso simualtor
 class MainWindow(QWidget):
     def __init__(self, session):
         super().__init__()
-        
 
-        layout2 = QHBoxLayout(self)
-        layout2.addWidget(StatusPanel(session))
-        layout2.addWidget(ActionPanel(session))
-        layout2.addWidget(EventLogPanel(session))
+        self.main_layout = QVBoxLayout(self)
+        self.status_layout = QHBoxLayout()
+        self.status_layout.addWidget(StatusPanel(session)) 
+        self.action_layout = QVBoxLayout()
+        self.action_layout.addWidget(ActionPanel(session))
+        self.action_layout.addWidget(EventLogPanel(session))
+        
+        self.main_layout.addLayout(self.status_layout)
+        self.main_layout.addLayout(self.action_layout)
+        
 
 
     
